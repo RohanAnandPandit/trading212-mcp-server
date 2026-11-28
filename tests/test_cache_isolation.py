@@ -320,12 +320,13 @@ def test_connection_failure_never_uses_other_account(settings):
 
 def test_hishel_1_database_is_ignored(settings):
     import sqlite3
+    from contextlib import closing
 
     calls = []
     with client(settings, calls) as c:
         path = c.cache.path
     # A Hishel 1.x database that Hishel 2 refuses to open.
-    with sqlite3.connect(path / "responses.sqlite") as legacy:
+    with closing(sqlite3.connect(path / "responses.sqlite")) as legacy, legacy:
         legacy.execute(
             "CREATE TABLE IF NOT EXISTS entries (id, cache_key, data, created_at, deleted_at)"
         )
