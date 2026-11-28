@@ -316,3 +316,53 @@ def test_connection_failure_never_uses_other_account(settings):
     ) as other:
         with pytest.raises(UpstreamError):
             other._make_request("GET", PATH)
+
+
+def test_hishel_1_database_is_ignored(settings):
+    import sqlite3
+    from contextlib import closing
+
+    calls = []
+    with client(settings, calls) as c:
+        path = c.cache.path
+    # A Hishel 1.x database that Hishel 2 refuses to open.
+    with closing(sqlite3.connect(path / "responses.sqlite")) as legacy, legacy:
+        legacy.execute(
+            "CREATE TABLE IF NOT EXISTS entries (id, cache_key, data, created_at, deleted_at)"
+        )
+    with client(settings, calls) as c:
+        assert c._make_request("GET", PATH) == c._make_request("GET", PATH)
+    assert len(calls) == 1
+
+
+def test_entries_without_retrieval_time_are_not_served(settings):
+    from hishel import Headers, Request, Response
+
+    from trading212_mcp.cache import cache_key, read_body
+
+    calls = []
+    with client(settings, calls) as c:
+        url = c.base_url + PATH
+        entry = c.cache.storage.create_entry(
+            Request(method="GET", url=url, headers=Headers({})),
+            Response(status_code=200, stream=iter([b'{"count": 0}'])),
+            cache_key("0", "GET", url),
+            ttl=60,
+        )
+        assert read_body(entry.response) == b'{"count": 0}'
+        assert c._make_request("GET", PATH) == {"count": 1}
+        assert c._make_request("GET", PATH) == {"count": 1}
+    assert len(calls) == 1
+
+
+def test_read_body_requires_sync_stream():
+    from hishel import Response
+
+    from trading212_mcp.cache import read_body
+
+    async def chunks():
+        yield b"x"
+
+    assert read_body(Response(status_code=204)) == b""
+    with pytest.raises(TypeError):
+        read_body(Response(status_code=200, stream=chunks()))
