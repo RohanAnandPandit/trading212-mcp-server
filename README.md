@@ -304,6 +304,8 @@ before deciding whether to issue it again.
 
 Stop older server processes, update the checkout, and run `uv sync --frozen`.
 The new server never reads or migrates `.cache/hishel` or `.cache/trading212-v2`.
+Within each credential cache directory, a `responses.sqlite` file written by
+hishel 1.x is also ignored; current responses live in `responses-v2.sqlite`.
 Those directories may contain private responses and Authorization headers.
 After confirming the paths belong to this application, explicitly remove old
 cache directories yourself. The upgrade does not delete user data. Rebuild

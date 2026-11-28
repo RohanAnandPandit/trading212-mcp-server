@@ -10,6 +10,7 @@
 - Mark `create_pie`, `duplicate_pie` and `request_csv_export` as non-destructive; note in pie tool descriptions that the endpoints are deprecated upstream.
 - Add `TRADING212_HOST` (loopback only) and `TRADING212_PORT` for the HTTP transports.
 - Update to MCP SDK 2.3, pydantic 2.14.3 and filelock 4.2.11.
+- Update to hishel 2.0. Responses are cached in a new `responses-v2.sqlite` file per credential namespace, because hishel 2 cannot open 1.x databases. An existing `responses.sqlite` is ignored and can be deleted. Cache guarantees, TTLs and freshness metadata are unchanged.
 - Keep unknown upstream enum values in responses as strings instead of rejecting the whole response; request enums stay strict.
 - Stop requiring exchange, working-schedule, and time-event fields that the public schema leaves optional.
 - Preserve tax charge dates and currencies; tolerate additional nested export response fields.
