@@ -9,7 +9,7 @@ account data, positions, orders, pies, instrument metadata, and account history.
 It also includes an account-currency-aware analysis prompt. It does not provide
 independent market feeds, investment recommendations, or real-time streaming.
 
-Python 3.11–3.14 is supported. The current source package version is 0.2.0;
+Python 3.11–3.15 is supported. The current source package version is 0.2.0;
 see [the changelog](CHANGELOG.md) for upgrade details. The project uses the
 official MCP Python SDK 2.x.
 
@@ -30,7 +30,7 @@ and follow the setup process.
 
 1. **Install prerequisites and dependencies.** You need Git,
    [uv](https://docs.astral.sh/uv/getting-started/installation/), and Python
-   3.11–3.14. Choose a stable installation folder, then run:
+   3.11–3.15. Choose a stable installation folder, then run:
 
    ```sh
    git clone https://github.com/RohanAnandPandit/trading212-mcp-server.git

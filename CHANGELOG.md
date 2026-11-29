@@ -9,6 +9,7 @@
 - Cap `search_instrument` results with a `limit` argument (default 100) and rank exact ticker, symbol or name matches first.
 - Mark `create_pie`, `duplicate_pie` and `request_csv_export` as non-destructive; note in pie tool descriptions that the endpoints are deprecated upstream.
 - Add `TRADING212_HOST` (loopback only) and `TRADING212_PORT` for the HTTP transports.
+- Support and test Python 3.15.
 - Update to MCP SDK 2.3, pydantic 2.14.3 and filelock 4.2.11.
 - Update to hishel 2.0. Responses are cached in a new `responses-v2.sqlite` file per credential namespace, because hishel 2 cannot open 1.x databases. An existing `responses.sqlite` is ignored and can be deleted. Cache guarantees, TTLs and freshness metadata are unchanged.
 - Keep unknown upstream enum values in responses as strings instead of rejecting the whole response; request enums stay strict.
