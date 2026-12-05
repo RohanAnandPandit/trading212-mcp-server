@@ -10,9 +10,9 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 dependencies = [
-    "filelock>=4.3.1,<5",
+    "filelock>=4.3.2,<5",
     "hishel>=2.0.0,<2.1",
-    "httpx>=0.28.1,<0.29",
+    "httpx>=0.29.0,<0.30",
     "mcp>=2.3.0,<2.4",
     "pydantic>=2.14.4,<2.15",
     "python-dotenv>=1.2.4,<2",
