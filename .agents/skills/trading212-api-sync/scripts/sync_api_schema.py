@@ -8,14 +8,14 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 SOURCE_URL = "https://docs.trading212.com/_bundle/api.yaml"
 REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_SNAPSHOT = REPOSITORY_ROOT / "docs" / "api.json"
 
 
 def fetch_schema() -> Any:
+    import yaml
+
     request = urllib.request.Request(
         SOURCE_URL,
         headers={"User-Agent": "trading212-mcp-server-schema-sync"},
@@ -70,7 +70,7 @@ def main() -> int:
 
     if args.update:
         args.snapshot.write_text(json.dumps(live, indent=2) + "\n")
-        print(f"Updated {args.snapshot.relative_to(REPOSITORY_ROOT)}")
+        print(f"Updated {args.snapshot.resolve()}")
         return 0
 
     print("Run again with --update after reviewing the reported drift.")

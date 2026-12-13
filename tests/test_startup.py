@@ -70,6 +70,7 @@ def test_stdio_handshake_discovery_and_shutdown(args, tmp_path):
     [
         ("environment", "evil"),
         ("transport", "invalid"),
+        ("read_only", "invalid"),
         ("account_ttl", -1),
         ("metadata_ttl", float("inf")),
         ("api_key", ""),

@@ -14,9 +14,11 @@ def nonzero(value: float) -> float:
     return value
 
 
-Quantity = Annotated[float, Field(allow_inf_nan=False), AfterValidator(nonzero)]
+Quantity = Annotated[
+    float, Field(strict=True, allow_inf_nan=False), AfterValidator(nonzero)
+]
 Ticker = Annotated[str, Field(min_length=1)]
-Price = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+Price = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
 
 
 class LimitRequestTimeValidityEnum(StrEnum):
@@ -117,6 +119,12 @@ class Order(ApiModel):
 class PlaceOrderError(ApiModel):
     clarification: str | None = None
     code: str | None = None
+
+
+class OrderAcknowledgement(Order):
+    """An order placement needs an ID that callers can use to reconcile it."""
+
+    id: int = Field(strict=True)
 
 
 class StopLimitRequest(RequestModel):

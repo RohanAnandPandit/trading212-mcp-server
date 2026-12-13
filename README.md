@@ -204,6 +204,7 @@ The skill has been submitted to Agensi and is pending review. See the
 | `TRADING212_API_KEY` | Required | Account API key |
 | `TRADING212_API_SECRET` | Unset | Secret for Basic authentication |
 | `ENVIRONMENT` | `demo` | `demo` or `live` |
+| `TRADING212_READ_ONLY` | `false` | Set to `true` to expose only read tools and block API writes |
 | `TRANSPORT` | `stdio` | `stdio`, `sse`, or `streamable-http` |
 | `TRADING212_HOST` | `127.0.0.1` | HTTP bind address: `127.0.0.1`, `localhost`, or `::1` |
 | `TRADING212_PORT` | `8000` | HTTP port, 1–65535 |
@@ -217,9 +218,13 @@ non-negative. HTTP transports bind only to a loopback address (default
 `127.0.0.1:8000`), with explicit Host/Origin restrictions; other addresses are
 rejected at startup. This is a local single-account server; hosted access,
 public HTTP binding, and multi-user authentication are not provided. Do not
-expose it through a public proxy or tunnel. Tool annotations describe effects;
-they do not implement permissions. Use API permissions and your MCP client's
-approval controls to govern account mutations.
+expose it through a public proxy or tunnel.
+
+Set `TRADING212_READ_ONLY=true` in the server environment for portfolio analysis
+without write access. This hides order placement and cancellation, pie changes,
+and CSV export creation. Reads, including listing existing exports, remain
+available. For containers, pass the setting with `-e TRADING212_READ_ONLY=true`.
+Use a Trading 212 API key with only the permissions needed for your workflow.
 
 ## Tools
 
@@ -285,9 +290,11 @@ Successful responses are validated against their endpoint models before caching.
 Only successful GETs are cached, and expired responses are never served.
 Mutations are never cached or automatically retried. After any attempted
 mutation, private-cache generations advance, including when the outcome is
-uncertain. A cross-process file lock covers reads, writes, body consumption,
-and invalidation, preventing older in-flight reads from repopulating the current
-generation. Different credential namespaces remain independent; external trades
+uncertain. A cross-process file lock covers account reads, writes, body
+consumption, and invalidation, preventing older in-flight reads from
+repopulating the current generation. Metadata has its own lock, so instrument
+and exchange retries can run while account requests proceed. Different
+credential namespaces remain independent; external trades
 or writes using another API key may remain invisible until the TTL expires.
 
 MCP tool results and resource contents carry freshness details under
@@ -297,8 +304,10 @@ MCP tool results and resource contents carry freshness details under
 Transient GET failures may be retried twice within a 30-second retry budget,
 respecting `Retry-After` and rate-reset headers. Individual HTTP operations have
 explicit timeouts. Waiting for another process's cache lock is bounded separately
-at 30 seconds. A failed mutation can have an unknown outcome: check the account
-before deciding whether to issue it again.
+at 30 seconds. A timeout, server error, or unreadable acknowledgement can mean
+Trading 212 already processed a write. If the server reports an unknown outcome
+for an order, check current orders and order history before submitting another
+request. The server never retries the write automatically.
 
 ### Upgrading from 0.1.x
 
@@ -318,6 +327,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture and verification command
 [the modernization validation report](docs/modernization.md) for checked behavior.
 
 ### Keeping the Trading 212 schema in sync
+
+The [schema drift workflow](.github/workflows/schema-drift.yml) runs on Mondays
+at 09:17 UTC. You can also select **Run workflow** in GitHub Actions. When it
+finds drift, the run fails and lists changed schema paths in its log. Pull
+request checks use the checked-in snapshot and run independently of this workflow.
 
 Trading 212's live
 [OpenAPI description](https://docs.trading212.com/_bundle/api.yaml) is the

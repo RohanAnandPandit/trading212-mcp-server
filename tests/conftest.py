@@ -16,6 +16,7 @@ def offline(monkeypatch, tmp_path):
     for name in (
         "TRADING212_API_KEY",
         "TRADING212_API_SECRET",
+        "TRADING212_READ_ONLY",
         "ENVIRONMENT",
         "TRANSPORT",
         "TRADING212_HOST",

@@ -1684,7 +1684,7 @@
     },
     "/api/v0/equity/orders/stop": {
       "post": {
-        "description": "Creates a new Stop order, which places a Market order once the\n`stopPrice` is reached.\n\n- To place a **buy** stop order, use a positive `quantity`.\n\n- To place a **sell** stop order (commonly a 'stop-loss'), use a\nnegative `quantity`.\n\n\n- The `stopPrice` is triggered by the instrument's **Last Traded Price\n(LTP)**.\n\n\n\n\n**Order Limitations**\n\n* Orders can be executed only in the **main account currency**\n\n**Important:** In this beta version, this endpoint is **not\nidempotent**. Sending the same request multiple times may result in\nduplicate orders.\n\n**Rate limit:** 1 req / 2s",
+        "description": "Creates a new Stop order, which places a Market order once the\n`stopPrice` is reached.\n\n- To place a **buy** stop order, use a positive `quantity`.\n\n- To place a **sell** stop order (commonly a 'stop-loss'), use a\nnegative `quantity`.\n\n\n- During regular trading hours, the `stopPrice` is triggered when the\n**ask** reaches or rises above `stopPrice` (buy stop), or when the\n**bid** reaches or falls below `stopPrice` (sell stop).\n\n\n\n\n**Order Limitations**\n\n* Orders can be executed only in the **main account currency**\n\n**Important:** In this beta version, this endpoint is **not\nidempotent**. Sending the same request multiple times may result in\nduplicate orders.\n\n**Rate limit:** 1 req / 2s",
         "operationId": "placeStopOrder_1",
         "requestBody": {
           "content": {
@@ -1737,7 +1737,7 @@
     },
     "/api/v0/equity/orders/stop_limit": {
       "post": {
-        "description": "Creates a new Stop-Limit order, combining features of a Stop and a Limit\norder. The direction of the trade (buy/sell) is determined by the sign\nof the `quantity` field.\n\n\n**Execution Logic:**\n\n1.  When the instrument's **Last Traded Price (LTP)** reaches the\nspecified `stopPrice`, the order is triggered.\n\n2.  A Limit order is then automatically placed at the specified\n`limitPrice`.\n\n\nThis two-step process helps protect against price slippage that can\noccur with a standard Stop order.\n\n\n**Order Limitations**\n\n* Orders can be executed only in the **main account currency**\n\n\n**Important:** In this beta version, this endpoint is **not\nidempotent**. Sending the same request multiple times may result in\nduplicate orders.\n\n**Rate limit:** 1 req / 2s",
+        "description": "Creates a new Stop-Limit order, combining features of a Stop and a Limit\norder. The direction of the trade (buy/sell) is determined by the sign\nof the `quantity` field.\n\n\n**Execution Logic:**\n\n1.  During regular trading hours, when the **ask** reaches or rises\nabove `stopPrice` (buy), or the **bid** reaches or falls below\n`stopPrice` (sell), the order is triggered.\n\n2.  A Limit order is then automatically placed at the specified\n`limitPrice`.\n\n\nThis two-step process helps protect against price slippage that can\noccur with a standard Stop order.\n\n\n**Order Limitations**\n\n* Orders can be executed only in the **main account currency**\n\n\n**Important:** In this beta version, this endpoint is **not\nidempotent**. Sending the same request multiple times may result in\nduplicate orders.\n\n**Rate limit:** 1 req / 2s",
         "operationId": "placeStopOrder",
         "requestBody": {
           "content": {

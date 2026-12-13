@@ -63,17 +63,33 @@ calls to automated tests.
 
 ## Cache invariants
 
+```mermaid
+flowchart TD
+    handler["MCP tool or resource"] --> client["API client"]
+    client -->|GET| lookup{"Fresh cache entry?"}
+    lookup -->|Yes| hit["Validate cached response and return"]
+    lookup -->|No or caching disabled| fetch["Fetch from Trading 212 and validate"]
+    fetch --> read["Cache eligible response and return"]
+    client -->|Write allowed| write["Send mutation once and validate response"]
+    write -->|Success or failure| invalidate["Advance account cache generation"]
+    invalidate --> result["Return validated result or raise error"]
+    client -->|Write in read-only mode| blocked["Reject before cache or network"]
+```
+
 Credentials are attached only by the live HTTP client. Hishel receives sanitized
 requests and an allowlisted response header set; never pass Authorization,
 Set-Cookie, or arbitrary request/response headers into storage. Namespaces hash
 both the full outgoing authorization identity and API base URL.
 
-Each client owns its storage connection and closes it. A per-namespace file lock
-serializes complete requests across processes, including streamed body consumption.
-Generation state is updated under that lock after mutations, even uncertain ones.
-The metadata generation is stable; private data uses a monotonically increasing
-generation. Old entries expire through Hishel cleanup. Do not replace this with
-an unlocked in-memory generation, or release the lock before body consumption.
+Each credential namespace has separate file locks for account requests and
+metadata reads. The account lock covers the mutation and generation change.
+SQLite stores the generation so every process sees the same value.
+Later account reads use the new generation, so they miss entries from before
+the mutation. Metadata keeps its cache entries, and metadata retries can run
+while account requests proceed. Hold each lock until Hishel finishes consuming
+the response body. Old entries expire through Hishel cleanup.
+
+Each client owns and closes its storage connection.
 SQLite transaction context managers do not close their connections; use explicit
 closing as well. Keep warnings as errors in tests.
 

@@ -138,7 +138,8 @@ def test_order_rejection_without_safe_code(settings, body):
 
 def test_server_errors_never_report_codes(settings):
     message = order_rejected(settings, 500, {"json": {"code": "Internal"}})
-    assert message == "Trading 212 request failed (HTTP 500)."
+    assert "outcome may be unknown" in message
+    assert "Internal" not in message
 
 
 @pytest.fixture

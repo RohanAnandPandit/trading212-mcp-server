@@ -43,8 +43,8 @@ def test_credentials_never_share_responses(settings, keys):
             {**settings.model_dump(), "api_key": key, "api_secret": secret}
         )
         with client(cfg, calls) as c:
-            first = c._make_request("GET", PATH)
-            assert first == c._make_request("GET", PATH)
+            first = c._make_request("GET", PATH, response_schema=object)
+            assert first == c._make_request("GET", PATH, response_schema=object)
     assert len(calls) == 2
 
 
@@ -52,19 +52,19 @@ def test_restart_reuses_cache_and_close_is_independent(settings):
     calls = []
     first = client(settings, calls)
     second = client(settings, calls)
-    original = first._make_request("GET", PATH)
+    original = first._make_request("GET", PATH, response_schema=object)
     first.close()
-    assert second._make_request("GET", PATH) == original
+    assert second._make_request("GET", PATH, response_schema=object) == original
     second.close()
     with client(settings, calls) as restarted:
-        assert restarted._make_request("GET", PATH) == original
+        assert restarted._make_request("GET", PATH, response_schema=object) == original
     assert len(calls) == 1
 
 
 def test_private_files_never_contain_credentials(settings):
     calls = []
     with client(settings, calls) as c:
-        c._make_request("GET", PATH)
+        c._make_request("GET", PATH, response_schema=object)
         path = c.cache.path
     assert (
         calls[0].headers["Authorization"]
@@ -98,7 +98,7 @@ def test_environment_and_version_isolation(settings):
                 lambda req: calls.append(req) or httpx.Response(200, json={})
             ),
         ) as c:
-            c._make_request("GET", PATH)
+            c._make_request("GET", PATH, response_schema=object)
     assert len(calls) == 3
     assert len({str(req.url) for req in calls}) == 3
 
@@ -106,7 +106,7 @@ def test_environment_and_version_isolation(settings):
 def test_expiration_and_no_sliding_ttl(settings):
     calls = []
     with client(settings, calls) as c:
-        c._make_request("GET", PATH)
+        c._make_request("GET", PATH, response_schema=object)
         # Advance Hishel's clock, without sleeps or depending on its SQL schema.
         import time
         from unittest.mock import patch
@@ -115,7 +115,7 @@ def test_expiration_and_no_sliding_ttl(settings):
             "hishel._core._storages._sync_sqlite.time.time",
             return_value=time.time() + 16,
         ):
-            c._make_request("GET", PATH)
+            c._make_request("GET", PATH, response_schema=object)
     assert len(calls) == 2
 
 
@@ -137,7 +137,9 @@ def test_reduced_ttl_applies_to_persisted_entries(
     long_lived = settings.model_copy(update={ttl_setting: 3600})
     short_lived = settings.model_copy(update={ttl_setting: 15})
     with client(long_lived, calls) as original:
-        assert original._make_request("GET", path) == {"count": 1}
+        assert original._make_request("GET", path, response_schema=object) == {
+            "count": 1
+        }
         if restart:
             original.close()
         future = time.time() + 60
@@ -146,7 +148,9 @@ def test_reduced_ttl_applies_to_persisted_entries(
         token = observations.set(events)
         try:
             with client(short_lived, calls) as current:
-                assert current._make_request("GET", path) == {"count": 2}
+                assert current._make_request("GET", path, response_schema=object) == {
+                    "count": 2
+                }
         finally:
             observations.reset(token)
         assert events[0]["cacheHit"] is False
@@ -158,12 +162,19 @@ def test_reduced_ttl_applies_to_persisted_entries(
 def test_mutations_invalidate_private_but_not_metadata(settings, method):
     calls = []
     with client(settings, calls) as c:
-        c._make_request("GET", PATH)
-        metadata = c._make_request("GET", "/equity/metadata/instruments")
-        c._make_request(method, PATH)
-        assert c._make_request("GET", PATH)["count"] == 4
-        assert c._make_request("GET", "/equity/metadata/instruments") == metadata
-        c._make_request(method, PATH)
+        c._make_request("GET", PATH, response_schema=object)
+        metadata = c._make_request(
+            "GET", "/equity/metadata/instruments", response_schema=object
+        )
+        c._make_request(method, PATH, response_schema=object)
+        assert c._make_request("GET", PATH, response_schema=object)["count"] == 4
+        assert (
+            c._make_request(
+                "GET", "/equity/metadata/instruments", response_schema=object
+            )
+            == metadata
+        )
+        c._make_request(method, PATH, response_schema=object)
     assert len(calls) == 5
 
 
@@ -177,10 +188,10 @@ def test_uncertain_mutation_invalidates_without_retry(settings):
         return httpx.Response(200, json={"call": len(calls)})
 
     with Trading212Client(settings, transport=httpx.MockTransport(respond)) as c:
-        c._make_request("GET", PATH)
+        c._make_request("GET", PATH, response_schema=object)
         with pytest.raises(UpstreamError, match="outcome may be unknown"):
-            c._make_request("POST", PATH)
-        assert c._make_request("GET", PATH) == {"call": 3}
+            c._make_request("POST", PATH, response_schema=object)
+        assert c._make_request("GET", PATH, response_schema=object) == {"call": 3}
     assert [r.method for r in calls] == ["GET", "POST", "GET"]
 
 
@@ -200,9 +211,9 @@ def test_concurrent_read_cannot_repopulate_old_generation(settings):
         Trading212Client(settings, transport=httpx.MockTransport(respond)) as b,
         ThreadPoolExecutor(2) as pool,
     ):
-        read = pool.submit(a._make_request, "GET", PATH)
+        read = pool.submit(a._make_request, "GET", PATH, response_schema=object)
         assert started.wait(5)
-        write = pool.submit(b._make_request, "POST", PATH)
+        write = pool.submit(b._make_request, "POST", PATH, response_schema=object)
         try:
             with pytest.raises(TimeoutError):
                 write.result(timeout=0.1)
@@ -210,7 +221,47 @@ def test_concurrent_read_cannot_repopulate_old_generation(settings):
             release.set()
         read.result(timeout=5)
         write.result(timeout=5)
-        assert a._make_request("GET", PATH) == {"call": 3}
+        assert a._make_request("GET", PATH, response_schema=object) == {"call": 3}
+
+
+@pytest.mark.parametrize("shared_client", [True, False])
+def test_metadata_retry_does_not_block_order_cancellation(settings, shared_client):
+    retry_started, resume_retry = Event(), Event()
+    metadata_attempts = 0
+
+    def respond(request):
+        nonlocal metadata_attempts
+        if request.method == "DELETE":
+            assert request.url.path == "/api/v0/equity/orders/12"
+            return httpx.Response(204)
+        assert request.url.path == "/api/v0/equity/metadata/instruments"
+        metadata_attempts += 1
+        if metadata_attempts == 1:
+            return httpx.Response(429, headers={"retry-after": "1"})
+        return httpx.Response(200, json=[])
+
+    def pause_retry(delay):
+        assert delay == 1
+        retry_started.set()
+        assert resume_retry.wait(10)
+
+    with (
+        Trading212Client(
+            settings, transport=httpx.MockTransport(respond), sleep=pause_retry
+        ) as metadata_client,
+        Trading212Client(settings, transport=httpx.MockTransport(respond)) as other,
+        ThreadPoolExecutor(2) as pool,
+    ):
+        order_client = metadata_client if shared_client else other
+        metadata = pool.submit(metadata_client.get_instruments)
+        try:
+            assert retry_started.wait(5)
+            pool.submit(order_client.cancel_order, 12).result(timeout=3)
+            assert not metadata.done()
+        finally:
+            resume_retry.set()
+        assert metadata.result(timeout=5) == []
+        assert metadata_attempts == 2
 
 
 def test_same_account_concurrent_clients_share_cache(settings):
@@ -219,7 +270,7 @@ def test_same_account_concurrent_clients_share_cache(settings):
 
         def fetch(_):
             with client(settings, calls) as c:
-                return c._make_request("GET", PATH)
+                return c._make_request("GET", PATH, response_schema=object)
 
         results = list(pool.map(fetch, range(8)))
     assert results == [{"count": 1}] * 8
@@ -232,8 +283,8 @@ def test_freshness_metadata(settings):
     token = observations.set(events)
     try:
         with client(settings, calls) as c:
-            c._make_request("GET", PATH)
-            c._make_request("GET", PATH)
+            c._make_request("GET", PATH, response_schema=object)
+            c._make_request("GET", PATH, response_schema=object)
         assert [e["cacheHit"] for e in events] == [False, True]
         assert events[0]["retrievedAt"] == events[1]["retrievedAt"]
         assert events[0]["ttlSeconds"] == 15
@@ -244,8 +295,8 @@ def test_freshness_metadata(settings):
 def test_zero_ttl_disables_cache(settings):
     calls = []
     with client(settings.model_copy(update={"account_ttl": 0}), calls) as c:
-        c._make_request("GET", PATH)
-        c._make_request("GET", PATH)
+        c._make_request("GET", PATH, response_schema=object)
+        c._make_request("GET", PATH, response_schema=object)
     assert len(calls) == 2
 
 
@@ -255,7 +306,7 @@ def test_legacy_cache_is_ignored(settings, tmp_path):
     (legacy / "data").write_text("synthetic-private-data")
     calls = []
     with client(settings, calls) as c:
-        c._make_request("GET", PATH)
+        c._make_request("GET", PATH, response_schema=object)
     assert len(calls) == 1 and (legacy / "data").exists()
 
 
@@ -271,7 +322,7 @@ def process_read(cache_dir, counter, barrier, results):
 
     with Trading212Client(cfg, transport=httpx.MockTransport(respond)) as c:
         barrier.wait(timeout=10)
-        results.put(c._make_request("GET", PATH))
+        results.put(c._make_request("GET", PATH, response_schema=object))
 
 
 def test_cross_process_cache_coordination(tmp_path):
@@ -303,7 +354,7 @@ def test_cross_process_cache_coordination(tmp_path):
 def test_connection_failure_never_uses_other_account(settings):
     calls = []
     with client(settings, calls) as first:
-        first._make_request("GET", PATH)
+        first._make_request("GET", PATH, response_schema=object)
     cfg = Settings.model_validate(
         {**settings.model_dump(), "api_key": "another-synthetic-key"}
     )
@@ -315,7 +366,7 @@ def test_connection_failure_never_uses_other_account(settings):
         cfg, transport=httpx.MockTransport(fail), sleep=lambda _: None
     ) as other:
         with pytest.raises(UpstreamError):
-            other._make_request("GET", PATH)
+            other._make_request("GET", PATH, response_schema=object)
 
 
 def test_hishel_1_database_is_ignored(settings):
@@ -331,7 +382,9 @@ def test_hishel_1_database_is_ignored(settings):
             "CREATE TABLE IF NOT EXISTS entries (id, cache_key, data, created_at, deleted_at)"
         )
     with client(settings, calls) as c:
-        assert c._make_request("GET", PATH) == c._make_request("GET", PATH)
+        assert c._make_request("GET", PATH, response_schema=object) == c._make_request(
+            "GET", PATH, response_schema=object
+        )
     assert len(calls) == 1
 
 
@@ -350,8 +403,8 @@ def test_entries_without_retrieval_time_are_not_served(settings):
             ttl=60,
         )
         assert read_body(entry.response) == b'{"count": 0}'
-        assert c._make_request("GET", PATH) == {"count": 1}
-        assert c._make_request("GET", PATH) == {"count": 1}
+        assert c._make_request("GET", PATH, response_schema=object) == {"count": 1}
+        assert c._make_request("GET", PATH, response_schema=object) == {"count": 1}
     assert len(calls) == 1
 
 

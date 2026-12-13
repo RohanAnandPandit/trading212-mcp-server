@@ -1,6 +1,7 @@
 from collections.abc import Callable
 
 from mcp.server import MCPServer
+from pydantic import StrictBool, StrictInt
 
 from ..client import Trading212Client
 from ..models.orders import (
@@ -60,7 +61,7 @@ def register(mcp: MCPServer, get_client: Callable[[], Trading212Client]) -> None
     def place_market_order(
         ticker: Ticker,
         quantity: Quantity,
-        extended_hours: bool = False,
+        extended_hours: StrictBool = False,
     ) -> Order:
         """
         Place a market order to buy or sell an instrument at the current market price.
@@ -88,8 +89,9 @@ def register(mcp: MCPServer, get_client: Callable[[], Trading212Client]) -> None
         time_validity: StopRequestTimeValidityEnum = StopRequestTimeValidityEnum.DAY,
     ) -> Order:
         """
-        Place a stop order to buy or sell an instrument when the market price
-        reaches a specified stop price.
+        Place a stop order. During regular trading hours, a buy triggers when
+        the ask reaches or exceeds the stop price. A sell triggers when the bid
+        reaches or falls below it.
 
         Args:
             ticker: Ticker symbol of the instrument to trade (e.g., 'AAPL_US_EQ')
@@ -119,9 +121,9 @@ def register(mcp: MCPServer, get_client: Callable[[], Trading212Client]) -> None
         time_validity: StopLimitRequestTimeValidityEnum = StopLimitRequestTimeValidityEnum.DAY,
     ) -> Order:
         """
-        Place a stop-limit order to buy or sell an instrument when the market
-        price reaches a specified stop price, then execute at a specified limit
-        price or better.
+        Place a limit order after the stop triggers. During regular trading
+        hours, a buy triggers when the ask reaches or exceeds the stop price.
+        A sell triggers when the bid reaches or falls below it.
 
         Args:
             ticker: Ticker symbol of the instrument to trade (e.g., 'AAPL_US_EQ')
@@ -145,7 +147,7 @@ def register(mcp: MCPServer, get_client: Callable[[], Trading212Client]) -> None
 
     @mcp.tool("cancel_order", annotations=annotations(write=True))
     @safe_handler
-    def cancel_order_by_id(order_id: int) -> None:
+    def cancel_order_by_id(order_id: StrictInt) -> None:
         """Cancel an existing order."""
         return get_client().cancel_order(order_id)
 
