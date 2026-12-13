@@ -4,9 +4,9 @@ import base64
 import json
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from email.utils import parsedate_to_datetime
-from typing import Any, TypeVar
+from typing import Literal, TypeVar
 from urllib.parse import unquote, urlsplit
 
 import httpx
@@ -17,6 +17,7 @@ from .cache import ResponseCache
 from .errors import (
     AuthenticationError,
     InvalidResponseError,
+    MutationOutcomeUnknownError,
     RateLimitError,
     RequestError,
     UpstreamError,
@@ -44,13 +45,18 @@ from .models import (
     StopRequest,
     TradeableInstrument,
 )
+from .models.orders import OrderAcknowledgement
 from .settings import Settings
 
 T = TypeVar("T")
 ERROR_CODE = re.compile(r"[A-Za-z][A-Za-z0-9_.-]{0,63}")
 
 
-def parse_response(schema: type[T], data: Any) -> T:
+def parse_response(schema: type[T], body: bytes) -> T:
+    try:
+        data = json.loads(body) if body else None
+    except ValueError:
+        raise InvalidResponseError("Trading 212 returned invalid JSON.") from None
     try:
         return TypeAdapter(schema).validate_python(data)
     except ValidationError:
@@ -73,6 +79,7 @@ class Trading212Client:
             raise ValueError("Invalid API version")
         self.base_url = f"https://{settings.environment}.trading212.com/api/{version}"
         self.version = version
+        self._read_only = settings.read_only
         key = settings.api_key.get_secret_value()
         secret = settings.api_secret.get_secret_value() if settings.api_secret else None
         authorization = (
@@ -166,7 +173,7 @@ class Trading212Client:
             return code
         return None
 
-    def _send(self, request: Request, payload: Any) -> Response:
+    def _send(self, request: Request, payload: dict[str, object] | None) -> Response:
         deadline = self._monotonic() + 30
         for attempt in range(3):
             remaining = deadline - self._monotonic()
@@ -184,10 +191,10 @@ class Trading212Client:
                     ),
                 )
             except httpx.TransportError:
-                if request.method != "GET" or attempt == 2:
-                    raise UpstreamError(
-                        "Trading 212 connection failed; a mutation's outcome may be unknown. Do not retry it automatically."
-                    ) from None
+                if request.method != "GET":
+                    raise MutationOutcomeUnknownError() from None
+                if attempt == 2:
+                    raise UpstreamError("Trading 212 connection failed.") from None
                 delay = float(2**attempt)
             else:
                 status = response.status_code
@@ -196,14 +203,6 @@ class Trading212Client:
                         "Trading 212 authentication or permission denied."
                     )
                 if 200 <= status < 300:
-                    body = response.content
-                    if body:
-                        try:
-                            json.loads(body)
-                        except (ValueError, UnicodeError):
-                            raise InvalidResponseError(
-                                "Trading 212 returned invalid JSON."
-                            ) from None
                     return Response(
                         status_code=status,
                         headers=Headers(
@@ -212,8 +211,10 @@ class Trading212Client:
                                 "x-trading212-retrieved-at": str(time.time()),
                             }
                         ),
-                        stream=iter([body]),
+                        stream=iter([response.content]),
                     )
+                if request.method != "GET" and (status == 408 or status >= 500):
+                    raise MutationOutcomeUnknownError()
                 if (
                     status not in (429, 500, 502, 503, 504)
                     or request.method != "GET"
@@ -237,53 +238,66 @@ class Trading212Client:
             self._sleep(delay)
         raise UpstreamError("Trading 212 request failed.")
 
-    def _make_request(self, method: str, url: str, **kwargs: Any) -> Any:
+    def _make_request(
+        self,
+        method: Literal["GET", "POST", "DELETE"],
+        url: str,
+        *,
+        response_schema: type[T],
+        params: Mapping[str, int | str] | None = None,
+        payload: dict[str, object] | None = None,
+    ) -> T:
+        if self._read_only and method != "GET":
+            raise RequestError("Mutations are disabled in read-only mode.")
         path = self._normalise_path(url)
         target = httpx.URL(self.base_url + path)
-        params = kwargs.get("params")
         if params:
             target = target.copy_merge_params(params)
-        schema = kwargs.get("response_schema")
-        body = self.cache.request(
-            method,
-            str(target),
-            lambda request: self._send(request, kwargs.get("json")),
-            validate=(
-                lambda body: parse_response(schema, json.loads(body) if body else None)
+        try:
+            return self.cache.request(
+                method,
+                str(target),
+                lambda request: self._send(request, payload),
+                lambda body: parse_response(response_schema, body),
             )
-            if schema is not None
-            else None,
-        )
-        return json.loads(body) if body else None
+        except InvalidResponseError:
+            if method != "GET":
+                raise MutationOutcomeUnknownError() from None
+            raise
 
     def get_account_summary(self) -> AccountSummary:
         """Fetch the account summary."""
-        data = self._make_request(
+        return self._make_request(
             "GET", "/equity/account/summary", response_schema=AccountSummary
         )
-        return parse_response(AccountSummary, data)
 
     def get_account_cash(self) -> Cash:
         """Fetch account cash from the account summary endpoint."""
         account_summary = self.get_account_summary()
-        return parse_response(
-            Cash, account_summary.cash.model_dump() if account_summary.cash else {}
-        )
+        return account_summary.cash or Cash()
 
     def get_account_positions(self) -> list[Position]:
         """Fetch all open positions."""
-        data = self._make_request(
+        return self._make_request(
             "GET", "/equity/positions", response_schema=list[Position]
         )
-        return parse_response(list[Position], data)
 
     def get_positions(self, ticker: str | None = None) -> list[Position]:
         """Fetch positions, optionally filtered by ticker."""
-        params = {"ticker": ticker} if ticker else None
-        data = self._make_request(
+        if ticker is not None and not ticker.strip():
+            raise RequestError("Ticker must not be blank.")
+        params = {"ticker": ticker} if ticker is not None else None
+        positions = self._make_request(
             "GET", "/equity/positions", params=params, response_schema=list[Position]
         )
-        return parse_response(list[Position], data)
+        if ticker is None:
+            return positions
+        # Verify the upstream filter before returning any position to the caller.
+        return [
+            position
+            for position in positions
+            if position.instrument is not None and position.instrument.ticker == ticker
+        ]
 
     def get_position_by_ticker(self, ticker: str) -> Position:
         """Fetch a single open position by ticker via the current filter API."""
@@ -326,10 +340,9 @@ class Trading212Client:
     ) -> T:
         """Fetch one history page, from filters or from a returned nextPagePath."""
         if next_page_path is None:
-            data = self._make_request(
+            return self._make_request(
                 "GET", endpoint, params=params, response_schema=schema
             )
-            return parse_response(schema, data)
         if set(params) - {"limit"}:
             raise RequestError(
                 "Pass next_page_path on its own; it already carries the cursor "
@@ -339,8 +352,7 @@ class Trading212Client:
         # consistent, but only within the history endpoint that was asked for.
         if urlsplit(self._normalise_path(next_page_path)).path != endpoint:
             raise RequestError("next_page_path belongs to a different endpoint.")
-        data = self._make_request("GET", next_page_path, response_schema=schema)
-        return parse_response(schema, data)
+        return self._make_request("GET", next_page_path, response_schema=schema)
 
     def get_dividends(
         self,
@@ -359,55 +371,49 @@ class Trading212Client:
 
     def get_orders(self) -> list[Order]:
         """Fetch current orders."""
-        data = self._make_request("GET", "/equity/orders", response_schema=list[Order])
-        return parse_response(list[Order], data)
+        return self._make_request("GET", "/equity/orders", response_schema=list[Order])
 
     def get_order_by_id(self, order_id: int) -> Order:
         """Fetch a specific order by ID."""
-        data = self._make_request(
+        return self._make_request(
             "GET", f"/equity/orders/{order_id}", response_schema=Order
         )
-        return parse_response(Order, data)
 
     def get_pies(self) -> list[AccountBucketResultResponse]:
         """Fetch all pies."""
-        data = self._make_request(
+        return self._make_request(
             "GET", "/equity/pies", response_schema=list[AccountBucketResultResponse]
         )
-        return parse_response(list[AccountBucketResultResponse], data)
 
     def get_pie_by_id(self, pie_id: int) -> AccountBucketInstrumentsDetailedResponse:
         """Fetch a specific pie by ID."""
-        data = self._make_request(
+        return self._make_request(
             "GET",
             f"/equity/pies/{pie_id}",
             response_schema=AccountBucketInstrumentsDetailedResponse,
         )
-        return parse_response(AccountBucketInstrumentsDetailedResponse, data)
 
     def create_pie(
         self, pie_data: PieRequest
     ) -> AccountBucketInstrumentsDetailedResponse:
         """Create a new pie."""
-        data = self._make_request(
+        return self._make_request(
             "POST",
             "/equity/pies",
-            json=pie_data.model_dump(mode="json", exclude_none=True),
+            payload=pie_data.model_dump(mode="json", exclude_none=True),
             response_schema=AccountBucketInstrumentsDetailedResponse,
         )
-        return parse_response(AccountBucketInstrumentsDetailedResponse, data)
 
     def update_pie(
         self, pie_id: int, pie_data: PieRequest
     ) -> AccountBucketInstrumentsDetailedResponse:
         """Update a specific pie by ID."""
-        data = self._make_request(
+        return self._make_request(
             "POST",
             f"/equity/pies/{pie_id}",
-            json=pie_data.model_dump(mode="json", exclude_none=True),
+            payload=pie_data.model_dump(mode="json", exclude_none=True),
             response_schema=AccountBucketInstrumentsDetailedResponse,
         )
-        return parse_response(AccountBucketInstrumentsDetailedResponse, data)
 
     def duplicate_pie(
         self,
@@ -415,17 +421,16 @@ class Trading212Client:
         duplicate_bucket_request: DuplicateBucketRequest,
     ) -> AccountBucketInstrumentsDetailedResponse:
         """Duplicate a pie."""
-        data = self._make_request(
+        return self._make_request(
             "POST",
             f"/equity/pies/{pie_id}/duplicate",
-            json=duplicate_bucket_request.model_dump(mode="json", exclude_none=True),
+            payload=duplicate_bucket_request.model_dump(mode="json", exclude_none=True),
             response_schema=AccountBucketInstrumentsDetailedResponse,
         )
-        return parse_response(AccountBucketInstrumentsDetailedResponse, data)
 
     def delete_pie(self, pie_id: int) -> None:
         """Delete a pie."""
-        self._make_request("DELETE", f"/equity/pies/{pie_id}")
+        self._make_request("DELETE", f"/equity/pies/{pie_id}", response_schema=object)
 
     def get_historical_order_data(
         self,
@@ -459,70 +464,65 @@ class Trading212Client:
 
     def get_instruments(self) -> list[TradeableInstrument]:
         """Fetch all tradeable instruments."""
-        data = self._make_request(
+        return self._make_request(
             "GET",
             "/equity/metadata/instruments",
             response_schema=list[TradeableInstrument],
         )
-        return parse_response(list[TradeableInstrument], data)
 
     def get_exchanges(self) -> list[Exchange]:
         """Fetch all exchanges and their working schedules."""
-        data = self._make_request(
+        return self._make_request(
             "GET", "/equity/metadata/exchanges", response_schema=list[Exchange]
         )
-        return parse_response(list[Exchange], data)
 
     def place_market_order(self, order_data: MarketRequest) -> Order:
         """Place a market order."""
-        data = self._make_request(
+        return self._make_request(
             "POST",
             "/equity/orders/market",
-            json=order_data.model_dump(mode="json", exclude_none=True),
-            response_schema=Order,
+            payload=order_data.model_dump(mode="json", exclude_none=True),
+            response_schema=OrderAcknowledgement,
         )
-        return parse_response(Order, data)
 
     def place_limit_order(self, order_data: LimitRequest) -> Order:
         """Place a limit order."""
-        data = self._make_request(
+        return self._make_request(
             "POST",
             "/equity/orders/limit",
-            json=order_data.model_dump(mode="json", exclude_none=True),
-            response_schema=Order,
+            payload=order_data.model_dump(mode="json", exclude_none=True),
+            response_schema=OrderAcknowledgement,
         )
-        return parse_response(Order, data)
 
     def place_stop_order(self, order_data: StopRequest) -> Order:
         """Place a stop order."""
-        data = self._make_request(
+        return self._make_request(
             "POST",
             "/equity/orders/stop",
-            json=order_data.model_dump(mode="json", exclude_none=True),
-            response_schema=Order,
+            payload=order_data.model_dump(mode="json", exclude_none=True),
+            response_schema=OrderAcknowledgement,
         )
-        return parse_response(Order, data)
 
     def place_stop_limit_order(self, order_data: StopLimitRequest) -> Order:
         """Place a stop-limit order."""
-        data = self._make_request(
+        return self._make_request(
             "POST",
             "/equity/orders/stop_limit",
-            json=order_data.model_dump(mode="json", exclude_none=True),
-            response_schema=Order,
+            payload=order_data.model_dump(mode="json", exclude_none=True),
+            response_schema=OrderAcknowledgement,
         )
-        return parse_response(Order, data)
 
     def cancel_order(self, order_id: int) -> None:
         """Cancel an existing order."""
-        self._make_request("DELETE", f"/equity/orders/{order_id}")
+        self._make_request(
+            "DELETE", f"/equity/orders/{order_id}", response_schema=object
+        )
 
     def get_reports(self) -> list[ReportResponse]:
         """Get account export reports."""
-        data = self._make_request(
+        return self._make_request(
             "GET", "/equity/history/exports", response_schema=list[ReportResponse]
         )
-        return parse_response(list[ReportResponse], data)
 
     def request_export(
         self,
@@ -539,7 +539,7 @@ class Trading212Client:
             }
         )
         data_included = validated.dataIncluded or ReportDataIncluded()
-        payload: dict[str, Any] = {
+        payload: dict[str, object] = {
             "dataIncluded": data_included.model_dump(mode="json", exclude_none=True),
         }
         if time_from:
@@ -547,10 +547,9 @@ class Trading212Client:
         if time_to:
             payload["timeTo"] = time_to
 
-        data = self._make_request(
+        return self._make_request(
             "POST",
             "/equity/history/exports",
-            json=payload,
+            payload=payload,
             response_schema=EnqueuedReportResponse,
         )
-        return parse_response(EnqueuedReportResponse, data)

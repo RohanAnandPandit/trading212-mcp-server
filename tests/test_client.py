@@ -1,8 +1,11 @@
 """Endpoint contracts: methods, paths, parameters, and serialized bodies."""
 
+import json
+from unittest.mock import patch
+
 import httpx
 import pytest
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from trading212_mcp.client import Trading212Client
 from trading212_mcp.errors import (
@@ -40,21 +43,21 @@ CASES = [
         ("AAPL_US_EQ",),
         "GET",
         "/equity/positions",
-        [{"quantity": 2}],
+        [{"quantity": 2, "instrument": {"ticker": "AAPL_US_EQ"}}],
     ),
     (
         "get_account_position_by_ticker",
         ("AAPL_US_EQ",),
         "GET",
         "/equity/positions",
-        [{"quantity": 2}],
+        [{"quantity": 2, "instrument": {"ticker": "AAPL_US_EQ"}}],
     ),
     (
         "search_position_by_ticker",
         ("AAPL_US_EQ",),
         "GET",
         "/equity/positions",
-        [{"quantity": 2}],
+        [{"quantity": 2, "instrument": {"ticker": "AAPL_US_EQ"}}],
     ),
     (
         "get_dividends",
@@ -143,6 +146,22 @@ CASES = [
     ("get_reports", (), "GET", "/equity/history/exports", []),
     ("request_export", (), "POST", "/equity/history/exports", {"reportId": 1}),
 ]
+
+
+@pytest.mark.parametrize(
+    ("method", "args"),
+    [(method, args) for method, args, verb, _, _ in CASES if verb != "GET"],
+)
+def test_read_only_client_rejects_mutations_before_cache(
+    settings, monkeypatch, method, args
+):
+    def unexpected_request(*args, **kwargs):
+        pytest.fail("A read-only mutation must stop before reaching the cache")
+
+    with Trading212Client(settings.model_copy(update={"read_only": True})) as client:
+        monkeypatch.setattr(client.cache, "request", unexpected_request)
+        with pytest.raises(RequestError, match="disabled in read-only mode"):
+            getattr(client, method)(*args)
 
 
 @pytest.mark.parametrize("method,args,verb,path,response", CASES)
@@ -284,7 +303,7 @@ def test_invalid_json_and_missing_position(settings):
 def test_rejects_unsafe_paths(settings, path):
     with Trading212Client(settings) as c:
         with pytest.raises(RequestError):
-            c._make_request("GET", path)
+            c._make_request("GET", path, response_schema=object)
 
 
 def test_pagination_path_and_auth(settings):
@@ -295,7 +314,11 @@ def test_pagination_path_and_auth(settings):
             lambda req: calls.append(req) or httpx.Response(200, json={})
         ),
     ) as c:
-        c._make_request("GET", "/api/v0/equity/history/orders?cursor=123&limit=2")
+        c._make_request(
+            "GET",
+            "/api/v0/equity/history/orders?cursor=123&limit=2",
+            response_schema=object,
+        )
     assert calls[0].url.params["cursor"] == "123"
     assert calls[0].headers["Authorization"].startswith("Basic ")
     with Trading212Client(
@@ -304,7 +327,7 @@ def test_pagination_path_and_auth(settings):
             lambda req: calls.append(req) or httpx.Response(200, json={})
         ),
     ) as c:
-        c._make_request("GET", "/equity/orders")
+        c._make_request("GET", "/equity/orders", response_schema=object)
     assert calls[1].headers["Authorization"] == "synthetic-key"
 
 
@@ -484,6 +507,30 @@ def test_invalid_response_is_not_cached(settings, method, bad, good):
         recovered = getattr(client, method)()
         assert getattr(client, method)() == recovered
     assert len(calls) == 2
+
+
+def test_cached_and_fresh_responses_are_parsed_once_per_call(settings):
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json=[{"id": 12}])
+
+    with (
+        Trading212Client(settings, transport=httpx.MockTransport(respond)) as client,
+        patch("trading212_mcp.client.json", wraps=json) as decoder,
+        patch.object(
+            TypeAdapter,
+            "validate_python",
+            autospec=True,
+            side_effect=TypeAdapter.validate_python,
+        ) as validator,
+    ):
+        assert client.get_orders() == [Order(id=12)]
+        assert decoder.loads.call_count == validator.call_count == 1
+        assert client.get_orders() == [Order(id=12)]
+        assert decoder.loads.call_count == validator.call_count == 2
+    assert len(requests) == 1
 
 
 @pytest.mark.parametrize(

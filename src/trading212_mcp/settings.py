@@ -14,6 +14,7 @@ class Settings(BaseModel):
     api_key: SecretStr
     api_secret: SecretStr | None = None
     environment: Literal["demo", "live"] = "demo"
+    read_only: bool = False
     transport: Literal["stdio", "sse", "streamable-http"] = "stdio"
     # HTTP transports have no authentication, so they only bind to loopback.
     host: Literal["127.0.0.1", "localhost", "::1"] = "127.0.0.1"
@@ -39,6 +40,7 @@ class Settings(BaseModel):
                 "api_key": os.getenv("TRADING212_API_KEY", ""),
                 "api_secret": os.getenv("TRADING212_API_SECRET") or None,
                 "environment": os.getenv("ENVIRONMENT", "demo"),
+                "read_only": os.getenv("TRADING212_READ_ONLY", "false"),
                 "transport": os.getenv("TRANSPORT", "stdio"),
                 "host": os.getenv("TRADING212_HOST", "127.0.0.1"),
                 "port": os.getenv("TRADING212_PORT", "8000"),
