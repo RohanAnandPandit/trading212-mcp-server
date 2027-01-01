@@ -59,6 +59,10 @@ and Agensi delivery remain unverified until actual runs are recorded below.
   review"; no detailed scan score/report was exposed in the observed UI.
 - Public listing: verified on 1 January 2027, including the free price and
   source/setup link to this repository.
+- Listing metadata: updated and verified on 1 January 2027 with Python
+  3.11–3.15, current server setup requirements and read-only mode.
+- Skill revision 1.1: submitted on 1 January 2027. Creator Studio confirms
+  Pending Review, with version 1.0 remaining live during scan and review.
 - Agensi-delivered skill loading: pending verification.
 
 ## Publication record
@@ -70,12 +74,14 @@ Public listing URL: https://www.agensi.io/skills/trading-212-portfolio-analysis
 Uploaded the verified archive from `dist/trading212-portfolio-analysis.zip`.
 The archive is generated and ignored by Git; rebuild it after any skill change.
 
-**Resubmission needed.** On 17 November 2026 the skill's pagination guidance
-changed to use the server's new `next_page_path` argument (keeping the old
+**Version 1.1 submitted for review.** On 17 November 2026 the skill's pagination
+guidance changed to use the server's new `next_page_path` argument (keeping the old
 cursor mapping for older servers), and the guide notes the `search_instrument`
-result cap. The archive submitted on 23 October (SHA256 above) is therefore
-outdated. Rebuild with `python scripts/package-agensi-skill.py`, upload the new
-archive in Creator Studio, and record its SHA256 here.
+result cap. Build and upload of the replacement archive succeeded on 1 January
+2027. The packaging script verified its three allowlisted text files.
+Version 1.1 archive SHA256:
+`2b70bc8bc5106805123f4abfbfbe5177392578a3c5e00e844201449baf9abf21`.
+The updated package remains pending security scan and review.
 
 The submitted fields use the title, free price, Trading & Investing category,
 Trading 212/MCP/portfolio-analysis/dividends tags, source/setup link and explicitly
