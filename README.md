@@ -252,13 +252,13 @@ All previous tool names are retained:
 | Orders | `fetch_all_orders`, `fetch_order`, `place_market_order`, `place_limit_order`, `place_stop_order`, `place_stop_limit_order`, `cancel_order` |
 | Pies | `fetch_pies`, `fetch_a_pie`, `create_pie`, `update_pie`, `duplicate_pie`, `delete_pie` |
 | Metadata | `search_instrument`, `search_exchange` |
+| History | `fetch_historical_order_data`, `fetch_paid_out_dividends`, `fetch_transaction_list`, `fetch_exports_list`, `request_csv_export` |
 
 `search_instrument` returns at most `limit` results (default 100, maximum
 5000), with exact ticker, symbol or name matches first, then ticker prefixes,
 then other matches. Rejected requests report the HTTP status and, when Trading
 212 supplies one, its short error `code` (for example an order rejection
 reason); other upstream error text is never returned.
-| History | `fetch_historical_order_data`, `fetch_paid_out_dividends`, `fetch_transaction_list`, `fetch_exports_list`, `request_csv_export` |
 
 Positive order quantities buy; negative quantities sell. Zero/non-finite
 quantities, non-positive prices, and empty tickers are rejected. Pie updates may
@@ -339,9 +339,8 @@ Docker images and replace any older images that may have included local files.
 
 Find this server on [Glama](https://glama.ai/mcp/servers/RohanAnandPandit/trading212-mcp-server),
 [LobeHub](https://lobehub.com/mcp/rohananandpandit-trading212-mcp-server),
-[MCP.so](https://mcp.so/servers/trading212-mcp-server),
-[MCP Field](https://mcpfield.com/en/servers/trading212-mcp-server) and
-[MCPVault](https://mcpvault.io/servers/trading212-mcp-server).
+[MCP.so](https://mcp.so/servers/trading212-mcp-server) and
+[MCP Field](https://mcpfield.com/en/servers/trading212-mcp-server).
 For the latest installation and credential-handling instructions, follow the
 [setup guide](#setup).
 
