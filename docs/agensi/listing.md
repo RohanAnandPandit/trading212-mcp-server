@@ -1,7 +1,8 @@
 # Agensi listing draft
 
-Submitted on 23 October 2026; pending Agensi review. See `validation.md` for the
-submission record. The fields below remain the reusable listing source.
+Submitted on 23 October 2026; public listing verified on 1 January 2027.
+See `validation.md` for the submission record. The fields below remain the
+reusable listing source.
 
 - Title: Trading 212 Portfolio Analysis
 - Skill identifier: `trading212-portfolio-analysis`

@@ -13,6 +13,22 @@ Python 3.11–3.15 is supported. The current source package version is 0.2.0;
 see [the changelog](CHANGELOG.md) for upgrade details. The project uses the
 official MCP Python SDK 2.x.
 
+## Table of contents
+
+- [Install and run](#install-and-run)
+  - [Setup](#setup)
+  - [Docker](#docker)
+- [Claude Code plugin](#claude-code-plugin)
+- [Portfolio analysis skill](#portfolio-analysis-skill)
+- [Configuration](#configuration)
+- [Tools](#tools)
+- [Resources and prompt](#resources-and-prompt)
+- [Cache and request guarantees](#cache-and-request-guarantees)
+  - [Upgrading from 0.1.x](#upgrading-from-01x)
+- [MCP directory listings](#mcp-directory-listings)
+- [Development and security](#development-and-security)
+  - [Keeping the Trading 212 schema in sync](#keeping-the-trading-212-schema-in-sync)
+
 ## Install and run
 
 Using Claude Code? Install the [Claude Code plugin](#claude-code-plugin)
@@ -193,9 +209,8 @@ separately and does not execute trades, change pies or request exports. The
 server's mutation tools remain available; use suitable API permissions and client
 approval controls.
 
-The skill has been submitted to Agensi and is pending review. See the
-[submission draft](docs/agensi/listing.md) and
-[validation status](docs/agensi/validation.md) for current progress.
+The skill is also listed for free on
+[Agensi](https://www.agensi.io/skills/trading-212-portfolio-analysis).
 
 ## Configuration
 
@@ -319,6 +334,16 @@ Those directories may contain private responses and Authorization headers.
 After confirming the paths belong to this application, explicitly remove old
 cache directories yourself. The upgrade does not delete user data. Rebuild
 Docker images and replace any older images that may have included local files.
+
+## MCP directory listings
+
+Find this server on [Glama](https://glama.ai/mcp/servers/RohanAnandPandit/trading212-mcp-server),
+[LobeHub](https://lobehub.com/mcp/rohananandpandit-trading212-mcp-server),
+[MCP.so](https://mcp.so/servers/trading212-mcp-server),
+[MCP Field](https://mcpfield.com/en/servers/trading212-mcp-server) and
+[MCPVault](https://mcpvault.io/servers/trading212-mcp-server).
+For the latest installation and credential-handling instructions, follow the
+[setup guide](#setup).
 
 ## Development and security
 

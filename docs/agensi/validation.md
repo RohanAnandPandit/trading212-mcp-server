@@ -2,8 +2,8 @@
 
 ## Status
 
-Submitted on 23 October 2026 as a free skill. Agensi Creator Studio shows
-**Pending Review / In review**, with one pending skill and zero live skills.
+Submitted on 23 October 2026 as a free skill. The public listing was verified
+on 1 January 2027 and is available for free through Agensi.
 The creator signed in and enabled Creator Mode. No account data, credentials
 or trading endpoints were used during preparation or submission.
 
@@ -57,15 +57,16 @@ and Agensi delivery remain unverified until actual runs are recorded below.
 - Agensi ZIP upload: succeeded; the preview showed three files and the expected
   skill folder. Listing preview displayed Free and "Passed automated security
   review"; no detailed scan score/report was exposed in the observed UI.
-- Manual review: pending. Creator Studio confirms Pending Review / In review.
-- Public listing and Agensi-delivered skill loading: pending publication.
+- Public listing: verified on 1 January 2027, including the free price and
+  source/setup link to this repository.
+- Agensi-delivered skill loading: pending verification.
 
 ## Publication record
 
 Creator Studio: https://www.agensi.io/dashboard#my-skills
 
 Submitted draft identifier: `2f048c38-45dd-49d7-9676-e7ec6cc8fdb4`.
-Public listing URL: not yet verified. Do not add an inferred URL to the README.
+Public listing URL: https://www.agensi.io/skills/trading-212-portfolio-analysis
 Uploaded the verified archive from `dist/trading212-portfolio-analysis.zip`.
 The archive is generated and ignored by Git; rebuild it after any skill change.
 
